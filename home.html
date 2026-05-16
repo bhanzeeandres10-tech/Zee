@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Portfolio | Home</title>
+<meta content="no-store" http-equiv="Cache-Control"/>
+<meta content="no-cache" http-equiv="Pragma"/>
+<meta content="0" http-equiv="Expires"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="../style/home.css" rel="stylesheet"/>
+<style>body.auth-pending { visibility: hidden; }</style>
+</head>
+<body class="bg-background text-on-background auth-pending">
+<main class="dashboard-main">
+<!-- Main Content Layout (Sidebar + Recent Projects) -->
+<div class="dashboard-layout">
+<!-- Management Sidebar -->
+<aside class="dashboard-sidebar">
+<div class="dashboard-brand">
+<img alt="Portfolio logo" class="dashboard-brand-mark" decoding="async" src="../gif/portfolio-logo.gif"/>
+<div>
+<span>Portfolio</span>
+
+</div>
+</div>
+<nav class="flex flex-col gap-1 dashboard-nav">
+<a class="flex items-center gap-3 px-4 py-3 bg-secondary-fixed text-primary font-bold rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="text-label-md font-label-md">Home</span>
+</a>
+<button class="dashboard-theme-toggle" id="themeToggle" type="button">
+<span class="material-symbols-outlined" id="themeToggleIcon">dark_mode</span>
+<span class="text-label-md font-label-md">Theme</span>
+</button>
+<button class="dashboard-logout" id="logoutButton" type="button">
+<span class="material-symbols-outlined">logout</span>
+<span class="text-label-md font-label-md">Logout</span>
+</button>
+</nav>
+</aside>
+<!-- Projects Section -->
+<div class="dashboard-projects">
+<div class="dashboard-header">
+<div>
+<p class="dashboard-eyebrow">Workspace</p>
+<h1>Portfolio Home</h1>
+<span class="dashboard-subtitle">Create, customize, and publish your personal portfolio.</span>
+</div>
+</div>
+<div class="portfolio-grid" id="portfolioGrid"></div>
+</div>
+</div>
+</main>
+<script src="../scripts/theme.js"></script>
+<script>
+    const logoutButton = document.getElementById("logoutButton");
+    const portfolioGrid = document.getElementById("portfolioGrid");
+    const portfolioStorageKey = "portfolioWebsiteCards";
+    const appDatabaseName = "PortfolioStorage";
+    const appStoreName = "keyValue";
+    const defaultPortfolioCards = [
+        {
+            title: "Portfolio Website 1",
+            name: "Your Name",
+            role: "Edit",
+            headline: "I create thoughtful digital experiences.",
+            description: "",
+            skills: "Branding, Web Design, Photography",
+            image: "",
+        },
+        {
+            title: "Portfolio Website 2",
+            name: "Your Name",
+            role: "Edit",
+            headline: "I build clean, responsive websites.",
+            description: "",
+            skills: "HTML, CSS, JavaScript",
+            image: "",
+        },
+        {
+            title: "Portfolio Website 3",
+            name: "Your Name",
+            role: "Edit",
+            headline: "I shape visual stories with motion and depth.",
+            description: "",
+            skills: "3D Art, Animation, Visual Design",
+            image: "",
+        },
+    ];
+    const previousDefaultRoles = new Set(["Creative Designer", "Frontend Developer", "3D Artist"]);
+    const previousDefaultImages = new Set([
+        "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=900&q=80",
+        "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=900&q=80",
+    ]);
+    const defaultDescriptionTexts = new Set(["first", "second", "third"].map((position) => (
+        ["Use Customize", "to create your", position, "personal portfolio", "website."].join(" ")
+    )));
+    const requireActiveSession = async () => {
+        const response = await fetch("/api/me", {
+            cache: "no-store",
+            credentials: "same-origin",
+        });
+
+        if (!response.ok) {
+            sessionStorage.removeItem("loggedInUser");
+            sessionStorage.removeItem("loggedInName");
+            window.location.replace("/login.html");
+            return;
+        }
+
+        document.body.classList.remove("auth-pending");
+    };
+
+    logoutButton.addEventListener("click", async () => {
+        await fetch("/logout", {
+            method: "POST",
+            credentials: "same-origin",
+        }).catch(() => {});
+        sessionStorage.removeItem("loggedInUser");
+        sessionStorage.removeItem("loggedInName");
+        window.location.replace("/login.html");
+    });
+
+    window.addEventListener("pageshow", () => {
+        requireActiveSession().catch(() => {
+            window.location.replace("/login.html");
+        });
+    });
+
+    let portfolioCardsCache = defaultPortfolioCards;
+
+    const openAppDatabase = () => new Promise((resolve, reject) => {
+        const request = indexedDB.open(appDatabaseName, 1);
+
+        request.addEventListener("upgradeneeded", () => {
+            request.result.createObjectStore(appStoreName);
+        });
+        request.addEventListener("success", () => resolve(request.result));
+        request.addEventListener("error", () => reject(request.error));
+    });
+
+    const readSavedData = async (key, fallback = null) => {
+        const database = await openAppDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(appStoreName, "readonly");
+            const request = transaction.objectStore(appStoreName).get(key);
+
+            request.addEventListener("success", () => resolve(request.result ?? fallback));
+            request.addEventListener("error", () => reject(request.error));
+        });
+    };
+
+    const writeSavedData = async (key, value) => {
+        const database = await openAppDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(appStoreName, "readwrite");
+            transaction.objectStore(appStoreName).put(value, key);
+            transaction.addEventListener("complete", resolve);
+            transaction.addEventListener("error", () => reject(transaction.error));
+        });
+    };
+
+    const mergePortfolioCards = (savedCards) => {
+        if (!savedCards) {
+            return defaultPortfolioCards;
+        }
+
+        return defaultPortfolioCards.map((defaultCard, index) => {
+            const card = {
+                ...defaultCard,
+                ...(savedCards[index] || {}),
+            };
+
+            if (defaultDescriptionTexts.has(card.description)) {
+                card.description = "";
+            }
+
+            if (previousDefaultRoles.has(card.role)) {
+                card.role = "Edit";
+            }
+
+            if (previousDefaultImages.has(card.image)) {
+                card.image = "";
+            }
+
+            return card;
+        });
+    };
+    const getPortfolioCards = () => portfolioCardsCache;
+    const savePortfolioCards = async (cards) => {
+        portfolioCardsCache = cards;
+        await writeSavedData(portfolioStorageKey, cards);
+    };
+    const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#039;",
+    }[character]));
+    const renderPortfolioCards = () => {
+        const cards = getPortfolioCards();
+
+        portfolioGrid.innerHTML = cards.map((card, index) => {
+            const title = escapeHtml(card.title);
+            const name = escapeHtml(card.name || "");
+            const role = escapeHtml(card.role || "");
+            const headline = escapeHtml(card.headline || "");
+            const description = escapeHtml(card.description);
+            const skills = escapeHtml(card.skills || "");
+            const image = escapeHtml(card.image);
+            const imageMarkup = image
+                ? `<img alt="${title} preview" decoding="async" loading="lazy" src="${image}">`
+                : "";
+
+            return `
+            <article class="portfolio-site-card">
+                <div class="portfolio-site-image">
+                    ${imageMarkup}
+                    <span>${role || "Edit"}</span>
+                </div>
+                <div class="portfolio-site-content">
+                    <div class="portfolio-card-kicker">
+                        <span class="material-symbols-outlined">language</span>
+                        Portfolio Website
+                    </div>
+                    <h3>${title}</h3>
+                    <p>${headline || description}</p>
+                    <div class="portfolio-card-meta">${name || "Your Name"}</div>
+                    <div class="portfolio-site-actions">
+                        <a href="portfolio.html?id=${index}">
+                            <span class="material-symbols-outlined">open_in_new</span>
+                            Open
+                        </a>
+                        <button data-action="edit" data-index="${index}" type="button">
+                            <span class="material-symbols-outlined">tune</span>
+                            Edit
+                        </button>
+                    </div>
+                    <form class="portfolio-edit-form" data-index="${index}">
+                        <label>Website Title<input name="title" value="${title}" required></label>
+                        <label>Your Name<input name="name" value="${name}" required></label>
+                        <label>Your Role<input name="role" value="${role}" required></label>
+                        <label>Headline<textarea name="headline" required>${headline}</textarea></label>
+                        <label>About<textarea name="description">${description}</textarea></label>
+                        <label>Skills<input name="skills" value="${skills}" required></label>
+                        <label>Image<input accept="image/*" name="imageFile" type="file"></label>
+                        <input name="image" type="hidden" value="${image}">
+                        <p class="portfolio-save-status" aria-live="polite">Changes save automatically.</p>
+                        <button type="submit">Save Portfolio</button>
+                    </form>
+                </div>
+            </article>
+        `;
+        }).join("");
+    };
+
+    const getFormCardData = (form, image) => {
+        const formData = new FormData(form);
+
+        return {
+            title: formData.get("title").trim(),
+            name: formData.get("name").trim(),
+            role: formData.get("role").trim(),
+            headline: formData.get("headline").trim(),
+            description: formData.get("description").trim(),
+            skills: formData.get("skills").trim(),
+            image,
+        };
+    };
+
+    const setSaveStatus = (form, message) => {
+        const status = form.querySelector(".portfolio-save-status");
+
+        if (status) {
+            status.textContent = message;
+        }
+    };
+
+    const updateCardPreview = (form, cardData) => {
+        const card = form.closest(".portfolio-site-card");
+        const imageWrap = card.querySelector(".portfolio-site-image");
+        const existingImage = imageWrap.querySelector("img");
+
+        if (cardData.image) {
+            if (existingImage) {
+                existingImage.src = cardData.image;
+            } else {
+                const image = document.createElement("img");
+                image.alt = `${cardData.title} preview`;
+                image.decoding = "async";
+                image.loading = "lazy";
+                image.src = cardData.image;
+                imageWrap.prepend(image);
+            }
+        } else if (existingImage) {
+            existingImage.remove();
+        }
+
+        card.querySelector(".portfolio-site-image span").textContent = cardData.role || "Edit";
+        card.querySelector(".portfolio-site-content h3").textContent = cardData.title;
+        card.querySelector(".portfolio-site-content p").textContent = cardData.headline || cardData.description;
+        card.querySelector(".portfolio-card-meta").textContent = cardData.name || "Your Name";
+    };
+
+    const savePortfolioForm = async (form, image, shouldRender = false) => {
+        const index = Number(form.dataset.index);
+        const cards = getPortfolioCards();
+        const cardData = getFormCardData(form, image);
+        cards[index] = cardData;
+
+        try {
+            await savePortfolioCards(cards);
+            setSaveStatus(form, "Saved.");
+            updateCardPreview(form, cardData);
+
+            if (shouldRender) {
+                renderPortfolioCards();
+            }
+        } catch (error) {
+            setSaveStatus(form, "Could not save. Try a smaller image.");
+            console.error("Portfolio save failed:", error);
+        }
+    };
+
+    const debounce = (callback, delay = 400) => {
+        let timeoutId;
+
+        return (...args) => {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => callback(...args), delay);
+        };
+    };
+
+    const autoSavePortfolioForm = debounce((form) => {
+        savePortfolioForm(form, form.elements.image.value);
+    });
+
+    portfolioGrid.addEventListener("click", (event) => {
+        const editButton = event.target.closest("[data-action='edit']");
+
+        if (!editButton) {
+            return;
+        }
+
+        const card = editButton.closest(".portfolio-site-card");
+        card.classList.toggle("is-editing");
+        editButton.innerHTML = card.classList.contains("is-editing")
+            ? '<span class="material-symbols-outlined">close</span>Close'
+            : '<span class="material-symbols-outlined">tune</span>Edit';
+    });
+
+    portfolioGrid.addEventListener("input", (event) => {
+        const form = event.target.closest(".portfolio-edit-form");
+
+        if (!form || event.target.type === "file") {
+            return;
+        }
+
+        setSaveStatus(form, "Saving...");
+        autoSavePortfolioForm(form);
+    });
+
+    portfolioGrid.addEventListener("change", (event) => {
+        if (event.target.name !== "imageFile") {
+            return;
+        }
+
+        const form = event.target.closest(".portfolio-edit-form");
+        const imageFile = event.target.files[0];
+
+        if (!imageFile) {
+            return;
+        }
+
+        setSaveStatus(form, "Uploading image...");
+        const reader = new FileReader();
+
+        reader.addEventListener("load", () => {
+            form.elements.image.value = reader.result;
+            savePortfolioForm(form, reader.result);
+        });
+
+        reader.readAsDataURL(imageFile);
+    });
+
+    portfolioGrid.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const form = event.target;
+        const formData = new FormData(form);
+        const imageFile = formData.get("imageFile");
+
+        if (imageFile && imageFile.size > 0) {
+            const reader = new FileReader();
+
+            reader.addEventListener("load", () => {
+                form.elements.image.value = reader.result;
+                savePortfolioForm(form, reader.result, true);
+            });
+
+            reader.readAsDataURL(imageFile);
+            return;
+        }
+
+        savePortfolioForm(form, formData.get("image"), true);
+    });
+
+    const initializePortfolioCards = async () => {
+        const indexedDbCards = await readSavedData(portfolioStorageKey, null);
+        const localStorageCards = JSON.parse(localStorage.getItem(portfolioStorageKey) || "null");
+        portfolioCardsCache = mergePortfolioCards(indexedDbCards || localStorageCards);
+        await writeSavedData(portfolioStorageKey, portfolioCardsCache);
+        renderPortfolioCards();
+    };
+
+    initializePortfolioCards();
+</script>
+</body></html>

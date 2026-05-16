@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Login - Portfolio</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="../style/login.css" rel="stylesheet"/>
+</head>
+<body class="bg-mesh">
+<button aria-label="Switch theme" class="theme-toggle" id="themeToggle" type="button">
+<span class="material-symbols-outlined" id="themeToggleIcon">dark_mode</span>
+</button>
+<!-- Main Content -->
+<main class="login-shell">
+<div class="login-card glass-elevation">
+<div class="login-header">
+<h1 id="formTitle">Welcome</h1>
+<p class="login-subtitle">Sign in to manage your portfolio.</p>
+</div>
+<form class="login-form" id="loginForm">
+<div class="form-field hidden" id="nameField">
+<label for="name">Full Name</label>
+<input autocomplete="name" id="name" name="name" type="text"/>
+</div>
+<div class="form-field">
+<label for="email">Email Address</label>
+<input autocomplete="username" id="email" name="email" required type="email"/>
+</div>
+<div class="form-field">
+<label for="password">Password</label>
+<div class="password-field">
+<input autocomplete="current-password" id="password" name="password" required type="password"/>
+<button aria-label="Show password" class="password-toggle" id="passwordToggle" type="button">
+<span class="material-symbols-outlined" id="passwordToggleIcon">visibility</span>
+</button>
+</div>
+</div>
+<div class="login-options" id="rememberRow">
+<label class="remember-option">
+<input type="checkbox"/>
+<span>Remember me</span>
+</label>
+</div>
+<p class="login-error" id="loginError" role="alert"></p>
+<button class="primary-action" id="submitButton" type="submit">Sign In</button>
+</form>
+<div class="login-secondary">
+<button class="secondary-action" id="createAccountButton" type="button">Create an account</button>
+</div>
+</div>
+</main>
+<script src="../scripts/theme.js"></script>
+<script>
+    const accountsKey = "portfolioAccounts";
+    const previousAccountsKey = ["studio", "Portfolio", "Accounts"].join("");
+    localStorage.removeItem(accountsKey);
+    localStorage.removeItem(previousAccountsKey);
+    let isCreateMode = false;
+
+    const formTitle = document.getElementById("formTitle");
+    const loginForm = document.getElementById("loginForm");
+    const loginError = document.getElementById("loginError");
+    const submitButton = document.getElementById("submitButton");
+    const createAccountButton = document.getElementById("createAccountButton");
+    const rememberRow = document.getElementById("rememberRow");
+    const nameField = document.getElementById("nameField");
+    const nameInput = document.getElementById("name");
+    const emailInput = document.getElementById("email");
+    const loginCard = document.querySelector(".glass-elevation");
+    const passwordInput = document.getElementById("password");
+    const passwordToggle = document.getElementById("passwordToggle");
+    const passwordToggleIcon = document.getElementById("passwordToggleIcon");
+
+    const showMessage = (message) => {
+        loginError.textContent = message;
+    };
+    const redirectToDashboard = (user) => {
+        sessionStorage.setItem("loggedInUser", user.email);
+        sessionStorage.setItem("loggedInName", user.name);
+        window.location.href = "home.html";
+    };
+
+    createAccountButton.addEventListener("click", () => {
+        isCreateMode = !isCreateMode;
+        loginForm.reset();
+        showMessage("");
+        formTitle.textContent = isCreateMode ? "Create Account" : "Welcome";
+        submitButton.textContent = isCreateMode ? "Create Account" : "Sign In";
+        createAccountButton.textContent = isCreateMode ? "Back to sign in" : "Create an account";
+        rememberRow.classList.toggle("hidden", isCreateMode);
+        nameField.classList.toggle("hidden", !isCreateMode);
+        nameInput.required = isCreateMode;
+        passwordInput.autocomplete = isCreateMode ? "new-password" : "current-password";
+        loginCard.classList.remove("form-switching");
+        void loginCard.offsetWidth;
+        loginCard.classList.add("form-switching");
+    });
+
+    passwordToggle.addEventListener("click", () => {
+        const isHidden = passwordInput.type === "password";
+        passwordInput.type = isHidden ? "text" : "password";
+        passwordToggle.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+        passwordToggleIcon.textContent = isHidden ? "visibility_off" : "visibility";
+    });
+
+    loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const name = nameInput.value.trim();
+        const email = emailInput.value.trim();
+        const password = document.getElementById("password").value;
+        const endpoint = isCreateMode ? "/signup" : "/login";
+        const payload = isCreateMode ? { name, email, password } : { email, password };
+
+        submitButton.disabled = true;
+        showMessage("");
+
+        try {
+            const response = await fetch(endpoint, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                showMessage(result.message || "Unable to continue. Please try again.");
+                return;
+            }
+
+            redirectToDashboard(result.user);
+        } catch (error) {
+            showMessage("Cannot reach the server. Please try again.");
+        } finally {
+            submitButton.disabled = false;
+        }
+    });
+</script>
+</body></html>

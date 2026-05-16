@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Portfolio Website</title>
+<meta content="no-store" http-equiv="Cache-Control"/>
+<meta content="no-cache" http-equiv="Pragma"/>
+<meta content="0" http-equiv="Expires"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="../style/portfolio.css" rel="stylesheet"/>
+<style>body.auth-pending { visibility: hidden; }</style>
+</head>
+<body class="auth-pending">
+<main class="portfolio-page">
+<section class="portfolio-hero">
+<a class="portfolio-back" href="home.html">Home</a>
+<button aria-label="Switch theme" class="theme-toggle" id="themeToggle" type="button">
+<span class="material-symbols-outlined" id="themeToggleIcon">dark_mode</span>
+</button>
+<div class="portfolio-image-wrap">
+<img alt="Portfolio hero image" id="portfolioImage"/>
+</div>
+<div class="portfolio-content">
+<p class="portfolio-role" id="portfolioRole"></p>
+<h1 id="portfolioHeadline"></h1>
+<p class="portfolio-about" id="portfolioAbout"></p>
+<div class="portfolio-skills" id="portfolioSkills"></div>
+</div>
+</section>
+<section class="portfolio-projects">
+<div class="portfolio-section-header">
+<div>
+<p class="portfolio-role">Selected Work</p>
+<h2>My Projects</h2>
+</div>
+<button aria-controls="projectForm" aria-expanded="true" class="project-form-toggle" id="projectFormToggle" type="button">
+<span class="material-symbols-outlined" id="projectFormToggleIcon">expand_less</span>
+<span id="projectFormToggleText">Hide Upload</span>
+</button>
+</div>
+<form class="project-form" id="projectForm">
+<label>Project Name<input name="title" required type="text"/></label>
+<label>Description<textarea name="description" required></textarea></label>
+<label>Project Folder<input directory multiple name="projectFolder" required type="file" webkitdirectory/></label>
+<label>Screenshot<input accept="image/*" name="image" required type="file"/></label>
+<button type="submit">Upload Project</button>
+</form>
+<div class="project-grid" id="projectGrid"></div>
+</section>
+</main>
+<script src="../scripts/theme.js"></script>
+<script>
+    const defaultPortfolioCards = [
+        {
+            title: "Portfolio Website 1",
+            name: "Your Name",
+            role: "Creative Designer",
+            headline: "I create thoughtful digital experiences.",
+            description: "",
+            skills: "Branding, Web Design, Photography",
+        },
+        {
+            title: "Portfolio Website 2",
+            name: "Your Name",
+            role: "Frontend Developer",
+            headline: "I build clean, responsive websites.",
+            description: "",
+            skills: "HTML, CSS, JavaScript",
+        },
+        {
+            title: "Portfolio Website 3",
+            name: "Your Name",
+            role: "3D Artist",
+            headline: "I shape visual stories with motion and depth.",
+            description: "",
+            skills: "3D Art, Animation, Visual Design",
+        },
+    ];
+    const defaultDescriptionTexts = new Set(["first", "second", "third"].map((position) => (
+        ["Use Customize", "to create your", position, "personal portfolio", "website."].join(" ")
+    )));
+
+    const appDatabaseName = "PortfolioStorage";
+    const appStoreName = "keyValue";
+    const params = new URLSearchParams(window.location.search);
+    const portfolioIndex = Number(params.get("id") || 0);
+    const projectStorageKey = `portfolioProjects-${portfolioIndex}`;
+    let portfolioCardsCache = defaultPortfolioCards;
+    let projectsCache = [];
+    const requireActiveSession = async () => {
+        const response = await fetch("/api/me", {
+            cache: "no-store",
+            credentials: "same-origin",
+        });
+
+        if (!response.ok) {
+            window.location.replace("/login.html");
+            return;
+        }
+
+        document.body.classList.remove("auth-pending");
+    };
+
+    window.addEventListener("pageshow", () => {
+        requireActiveSession().catch(() => {
+            window.location.replace("/login.html");
+        });
+    });
+
+    const openAppDatabase = () => new Promise((resolve, reject) => {
+        const request = indexedDB.open(appDatabaseName, 1);
+
+        request.addEventListener("upgradeneeded", () => {
+            request.result.createObjectStore(appStoreName);
+        });
+        request.addEventListener("success", () => resolve(request.result));
+        request.addEventListener("error", () => reject(request.error));
+    });
+
+    const readSavedData = async (key, fallback = null) => {
+        const database = await openAppDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(appStoreName, "readonly");
+            const request = transaction.objectStore(appStoreName).get(key);
+
+            request.addEventListener("success", () => resolve(request.result ?? fallback));
+            request.addEventListener("error", () => reject(request.error));
+        });
+    };
+
+    const writeSavedData = async (key, value) => {
+        const database = await openAppDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(appStoreName, "readwrite");
+            transaction.objectStore(appStoreName).put(value, key);
+            transaction.addEventListener("complete", resolve);
+            transaction.addEventListener("error", () => reject(transaction.error));
+        });
+    };
+
+    const mergePortfolioCards = (savedCards) => {
+        if (!savedCards) {
+            return defaultPortfolioCards;
+        }
+
+        return defaultPortfolioCards.map((defaultCard, index) => {
+            const card = {
+                ...defaultCard,
+                ...(savedCards[index] || {}),
+            };
+
+            if (defaultDescriptionTexts.has(card.description)) {
+                card.description = "";
+            }
+
+            return card;
+        });
+    };
+
+    const renderPortfolioDetails = () => {
+        const portfolio = portfolioCardsCache[portfolioIndex] || portfolioCardsCache[0];
+
+        document.title = portfolio.title;
+        document.getElementById("portfolioImage").src = portfolio.image;
+        document.getElementById("portfolioRole").textContent = `${portfolio.name} / ${portfolio.role}`;
+        document.getElementById("portfolioHeadline").textContent = portfolio.headline;
+        const portfolioAbout = document.getElementById("portfolioAbout");
+        portfolioAbout.textContent = portfolio.description;
+        portfolioAbout.hidden = !portfolio.description;
+        document.getElementById("portfolioSkills").innerHTML = portfolio.skills
+            .split(",")
+            .map((skill) => `<span>${skill.trim()}</span>`)
+            .join("");
+    };
+
+    const projectForm = document.getElementById("projectForm");
+    const projectGrid = document.getElementById("projectGrid");
+    const projectFormToggle = document.getElementById("projectFormToggle");
+    const projectFormToggleIcon = document.getElementById("projectFormToggleIcon");
+    const projectFormToggleText = document.getElementById("projectFormToggleText");
+    const projectFormVisibilityKey = "portfolioProjectFormVisible";
+    const getProjects = () => projectsCache;
+    const saveProjects = async (projects) => {
+        projectsCache = projects;
+        await writeSavedData(projectStorageKey, projects);
+    };
+    const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#039;",
+    }[character]));
+
+    const renderProjects = () => {
+        const projects = getProjects();
+
+        if (projects.length === 0) {
+            projectGrid.innerHTML = '<p class="empty-projects">No projects uploaded yet.</p>';
+            return;
+        }
+
+        projectGrid.innerHTML = projects.map((project, index) => `
+            <article class="project-card">
+                <img alt="${escapeHtml(project.title)} screenshot" decoding="async" loading="lazy" src="${project.image}">
+                <div>
+                    <h3>${escapeHtml(project.title)}</h3>
+                    <p>${escapeHtml(project.description)}</p>
+                    <span class="project-file-name">${escapeHtml(project.folderName || project.fileName || "Uploaded folder")}</span>
+                    <div class="project-actions">
+                        <button data-action="open-project" data-index="${index}" type="button">Open Project</button>
+                        <button data-action="remove-project" data-index="${index}" type="button">Remove</button>
+                    </div>
+                </div>
+            </article>
+        `).join("");
+    };
+
+    const setProjectFormVisibility = (isVisible) => {
+        projectForm.classList.toggle("is-hidden", !isVisible);
+        projectForm.setAttribute("aria-hidden", String(!isVisible));
+        projectForm.inert = !isVisible;
+        projectFormToggle.classList.toggle("is-collapsed", !isVisible);
+        projectFormToggle.setAttribute("aria-expanded", String(isVisible));
+        projectFormToggleIcon.textContent = isVisible ? "expand_less" : "expand_more";
+        projectFormToggleText.textContent = isVisible ? "Hide Upload" : "Add Project";
+        localStorage.setItem(projectFormVisibilityKey, String(isVisible));
+    };
+
+    setProjectFormVisibility(localStorage.getItem(projectFormVisibilityKey) !== "false");
+
+    projectFormToggle.addEventListener("click", () => {
+        setProjectFormVisibility(projectForm.classList.contains("is-hidden"));
+    });
+
+    projectForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const formData = new FormData(projectForm);
+        const imageFile = formData.get("image");
+        const projectFiles = formData.getAll("projectFolder");
+        const imageReader = new FileReader();
+        const readFile = (file) => new Promise((resolve) => {
+            const reader = new FileReader();
+
+            reader.addEventListener("load", () => {
+                resolve({
+                    data: reader.result,
+                    name: file.name,
+                    path: file.webkitRelativePath || file.name,
+                    type: file.type,
+                });
+            });
+
+            reader.readAsDataURL(file);
+        });
+
+        imageReader.addEventListener("load", () => {
+            Promise.all(projectFiles.map(readFile)).then(async (folderFiles) => {
+                const projects = getProjects();
+                const folderName = folderFiles[0]?.path.split("/")[0] || "Uploaded folder";
+
+                projects.push({
+                    title: formData.get("title").trim(),
+                    description: formData.get("description").trim(),
+                    folderName,
+                    folderFiles,
+                    image: imageReader.result,
+                });
+
+                try {
+                    await saveProjects(projects);
+                    projectForm.reset();
+                    renderProjects();
+                } catch (error) {
+                    alert("Could not save this folder. Try uploading a smaller project folder.");
+                    console.error("Project folder save failed:", error);
+                }
+            });
+        });
+
+        imageReader.readAsDataURL(imageFile);
+    });
+
+    projectGrid.addEventListener("click", (event) => {
+        const removeButton = event.target.closest("[data-action='remove-project']");
+        const openButton = event.target.closest("[data-action='open-project']");
+
+        if (openButton) {
+            const projects = getProjects();
+            openUploadedProject(projects[Number(openButton.dataset.index)]);
+            return;
+        }
+
+        if (!removeButton) {
+            return;
+        }
+
+        const projects = getProjects();
+        projects.splice(Number(removeButton.dataset.index), 1);
+        saveProjects(projects).then(renderProjects);
+    });
+
+    const dataUrlToBlobUrl = (dataUrl) => {
+        const [header, data] = dataUrl.split(",");
+        const mime = header.match(/data:(.*?);base64/)?.[1] || "application/octet-stream";
+        const binary = atob(data);
+        const bytes = new Uint8Array(binary.length);
+
+        for (let index = 0; index < binary.length; index += 1) {
+            bytes[index] = binary.charCodeAt(index);
+        }
+
+        return URL.createObjectURL(new Blob([bytes], { type: mime }));
+    };
+
+    const normalizeProjectPath = (path) => path.replace(/\\/g, "/").split("/").slice(1).join("/");
+    const openUploadedProject = (project) => {
+        if (!project?.folderFiles?.length) {
+            alert("This project does not have a folder uploaded yet.");
+            return;
+        }
+
+        const files = project.folderFiles.map((file) => ({
+            ...file,
+            normalizedPath: normalizeProjectPath(file.path),
+        }));
+        const indexFile = files.find((file) => file.normalizedPath.toLowerCase() === "index.html")
+            || files.find((file) => file.name.toLowerCase() === "index.html")
+            || files.find((file) => file.name.toLowerCase().endsWith(".html"));
+
+        if (!indexFile) {
+            alert("No HTML file found. Make sure your folder includes index.html.");
+            return;
+        }
+
+        const blobUrls = new Map(files.map((file) => [file.normalizedPath, dataUrlToBlobUrl(file.data)]));
+        const backButtonMarkup = `
+            <style>
+                #portfolioProjectBackButton {
+                    align-items: center;
+                    background: rgba(24, 28, 37, 0.88);
+                    border: 1px solid rgba(255, 255, 255, 0.28);
+                    border-radius: 999px;
+                    color: #ffffff;
+                    cursor: pointer;
+                    display: inline-flex;
+                    font-family: Arial, sans-serif;
+                    font-size: 14px;
+                    font-weight: 700;
+                    gap: 8px;
+                    left: 18px;
+                    min-height: 42px;
+                    padding: 0 16px;
+                    position: fixed;
+                    top: 18px;
+                    z-index: 2147483647;
+                }
+            </style>
+            <button id="portfolioProjectBackButton" type="button" onclick="window.close(); history.back();">Back</button>
+        `;
+        const html = atob(indexFile.data.split(",")[1]).replace(
+            /(src|href)=["']([^"']+)["']/g,
+            (match, attribute, value) => {
+                if (/^(https?:|data:|mailto:|tel:|#)/i.test(value)) {
+                    return match;
+                }
+
+                const cleanValue = value.replace(/^\.\//, "");
+                const blobUrl = blobUrls.get(cleanValue);
+                return blobUrl ? `${attribute}="${blobUrl}"` : match;
+            }
+        );
+        const htmlWithBackButton = html.includes("</body>")
+            ? html.replace("</body>", `${backButtonMarkup}</body>`)
+            : `${backButtonMarkup}${html}`;
+        const htmlUrl = URL.createObjectURL(new Blob([htmlWithBackButton], { type: "text/html" }));
+        window.open(htmlUrl, "_blank", "noopener,noreferrer");
+    };
+
+    const initializePortfolioPage = async () => {
+        const indexedDbCards = await readSavedData("portfolioWebsiteCards", null);
+        const localStorageCards = JSON.parse(localStorage.getItem("portfolioWebsiteCards") || "null");
+        portfolioCardsCache = mergePortfolioCards(indexedDbCards || localStorageCards);
+        await writeSavedData("portfolioWebsiteCards", portfolioCardsCache);
+
+        const indexedDbProjects = await readSavedData(projectStorageKey, null);
+        const localStorageProjects = JSON.parse(localStorage.getItem(projectStorageKey) || "[]");
+        projectsCache = indexedDbProjects || localStorageProjects;
+        await writeSavedData(projectStorageKey, projectsCache);
+
+        renderPortfolioDetails();
+        renderProjects();
+    };
+
+    initializePortfolioPage();
+</script>
+</body>
+</html>

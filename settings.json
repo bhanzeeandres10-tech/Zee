@@ -1,0 +1,18 @@
+{
+  "files.associations": {
+    "db.html": "html",
+    "login.html": "html",
+    "*.html": "html",
+    "*.css": "css"
+  },
+  "emmet.includeLanguages": {
+    "html": "html",
+    "css": "css"
+  },
+  "html.validate.scripts": true,
+  "html.validate.styles": true,
+  "css.enabledLanguages": [
+    "css"
+  ],
+  "css.validate": true
+}
